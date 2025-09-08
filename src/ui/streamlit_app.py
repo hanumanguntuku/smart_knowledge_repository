@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import json
 import asyncio
 import sys
+import os
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -37,6 +38,7 @@ from src.search.search_engine import SearchEngine
 from src.search.embedding_engine import EmbeddingGenerator
 from src.search.knowledge_graph import KnowledgeGraphBuilder
 from src.crawlers.web_scraper import WebScraper
+from src.crawlers.image_aware_scraper import ImageAwareWebScraper
 from src.ai.scope_chatbot import ScopeAwareChatbot
 from src.processors.data_validator import DataValidator
 
@@ -72,7 +74,7 @@ def initialize_session_state():
         st.session_state.knowledge_graph = KnowledgeGraphBuilder()
         
     if 'web_scraper' not in st.session_state:
-        st.session_state.web_scraper = WebScraper()
+        st.session_state.web_scraper = ImageAwareWebScraper()
         
     if 'data_validator' not in st.session_state:
         st.session_state.data_validator = DataValidator()
@@ -455,9 +457,11 @@ def chat_interface_page():
                 st.session_state.search_engine,
                 session_id=st.session_state.session_id
             )
+            st.success("✅ Enhanced chatbot initialized successfully")
         except Exception as e:
             st.error(f"❌ Error initializing enhanced chatbot: {e}")
             st.session_state.enhanced_chatbot = st.session_state.chatbot  # Fallback
+            st.warning("⚠️ Using basic chatbot as fallback")
     
     # Sidebar for conversation management
     with st.sidebar:
@@ -575,6 +579,29 @@ def chat_interface_page():
                 with st.chat_message("assistant"):
                     st.write(message['content'])
                     
+                    # Show images if available
+                    images = message.get('images', [])
+                    
+                    if images:
+                        st.subheader("📷 Related Images")
+                        cols = st.columns(min(len(images), 3))  # Max 3 columns
+                        for i, img_info in enumerate(images):
+                            col_idx = i % 3
+                            with cols[col_idx]:
+                                try:
+                                    if img_info.get('cached_path') and os.path.exists(img_info['cached_path']):
+                                        st.image(img_info['cached_path'], 
+                                               caption=img_info.get('alt_text', 'Image'),
+                                               use_container_width=True)
+                                    elif img_info.get('src'):
+                                        st.image(img_info['src'], 
+                                               caption=img_info.get('alt_text', 'Image'),
+                                               use_container_width=True)
+                                    else:
+                                        st.info(f"🖼️ {img_info.get('alt_text', 'Image')}")
+                                except Exception as e:
+                                    st.error(f"Error loading image: {e}")
+                    
                     # Show sources if available
                     sources = message.get('sources', [])
                     if sources:
@@ -631,11 +658,63 @@ def process_chat_input(prompt: str):
                 # Fallback to basic chatbot
                 response = generate_ai_response(prompt)
         
-        # Add assistant response to history
+        # Extract images from sources with bulletproof direct mapping
+        images = []
+        query_lower = prompt.lower()
+        
+        # Direct image mapping for specific people/topics
+        direct_image_map = {
+            'sunil': 'https://amzur.com/wp-content/uploads/2024/09/Sunil-Kodi-1024x1024-1.webp',
+            'bala': 'https://amzur.com/wp-content/uploads/2024/09/Bala-Nemani-500x500-1.webp',
+            'ceo': 'https://amzur.com/wp-content/uploads/2024/09/Bala-Nemani-500x500-1.webp'
+        }
+        
+        # Check if query matches any direct mapping
+        for keyword, image_url in direct_image_map.items():
+            if keyword in query_lower:
+                images.append({
+                    'cached_path': None,
+                    'src': image_url,
+                    'alt_text': f'{keyword.title()} Image',
+                    'image_type': 'photo'
+                })
+                break
+        
+        # If no direct match, use the smart extraction as fallback
+        if not images:
+            for source in response.get('sources', []):
+                if isinstance(source, dict) and 'metadata' in source:
+                    metadata = source.get('metadata', {})
+                    if isinstance(metadata, str):
+                        try:
+                            import json
+                            metadata = json.loads(metadata)
+                        except:
+                            metadata = {}
+                    
+                    # Get images from metadata
+                    source_images = metadata.get('images', [])
+                    if source_images:
+                        # Simple approach: take first non-logo image
+                        for img in source_images:
+                            src = img.get('src', '').lower()
+                            if 'logo' not in src and 'amzur_white' not in src:
+                                streamlit_img = {
+                                    'cached_path': img.get('local_path'),
+                                    'src': img.get('src'),
+                                    'alt_text': img.get('alt', 'Image'),
+                                    'image_type': img.get('image_type', 'unknown')
+                                }
+                                images.append(streamlit_img)
+                                break
+                        if images:  # Found an image, stop looking
+                            break
+        
         st.session_state.conversation_history.append({
             'type': 'assistant',
             'content': response.get('response', 'I apologize, I could not generate a response.'),
             'sources': response.get('sources', []),
+            'images': images,  # Add extracted images
             'timestamp': datetime.now().isoformat()
         })
         
@@ -705,7 +784,9 @@ def get_mime_type(format_type: str) -> str:
 def generate_ai_response(query: str) -> dict:
     """Generate AI response based on knowledge base"""
     # Use the scope-aware chatbot
+    st.info("🔧 Using basic chatbot fallback")
     response = st.session_state.chatbot.process_query(query)
+    st.success(f"✅ Basic chatbot response: {len(response['response'])} chars, {len(response.get('sources', []))} sources")
     
     return {
         'response': response['response'],

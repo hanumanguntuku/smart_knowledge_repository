@@ -553,3 +553,62 @@ class StorageManager:
             warnings=warnings,
             normalized_data=normalized_data if len(errors) == 0 else None
         )
+    
+    def get_connection(self):
+        """Get database connection for image storage integration"""
+        from ..core.database import db
+        return db.get_connection()
+    
+    def store_document_images(self, document_id: int, images_data: List[Dict]) -> bool:
+        """Store image metadata for a document"""
+        try:
+            from ..core.database import db
+            conn = db.get_connection()
+            cursor = conn.cursor()
+            
+            # Ensure image table exists
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS document_images (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    document_id INTEGER,
+                    image_url TEXT NOT NULL,
+                    local_path TEXT,
+                    alt_text TEXT,
+                    caption TEXT,
+                    surrounding_context TEXT,
+                    image_type TEXT,
+                    position_in_document INTEGER,
+                    is_critical BOOLEAN,
+                    analysis_metadata TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (document_id) REFERENCES documents (id)
+                )
+            """)
+            
+            for image_data in images_data:
+                cursor.execute("""
+                    INSERT INTO document_images 
+                    (document_id, image_url, local_path, alt_text, caption, 
+                     surrounding_context, image_type, position_in_document, 
+                     is_critical, analysis_metadata)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    document_id,
+                    image_data.get('src'),
+                    image_data.get('local_path'),
+                    image_data.get('alt'),
+                    image_data.get('caption'),
+                    image_data.get('surrounding_context'),
+                    image_data.get('image_type'),
+                    image_data.get('position_in_document'),
+                    image_data.get('is_critical', False),
+                    json.dumps(image_data.get('analysis_metadata', {}))
+                ))
+            
+            conn.commit()
+            self.logger.info(f"✅ Stored {len(images_data)} image records for document {document_id}")
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"Failed to store image data: {e}")
+            return False

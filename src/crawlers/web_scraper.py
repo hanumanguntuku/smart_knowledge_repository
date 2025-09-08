@@ -29,6 +29,7 @@ class ScrapedDocument:
     links: List[str]
     timestamp: str
     content_type: str = 'web_page'
+    raw_html: str = ''
     
     def to_dict(self) -> Dict:
         return asdict(self)
@@ -155,7 +156,8 @@ class WebScraper:
                 metadata=metadata,
                 links=links,
                 timestamp=datetime.now().isoformat(),
-                content_type='web_page'
+                content_type='web_page',
+                raw_html=html
             )
             
         except Exception as e:

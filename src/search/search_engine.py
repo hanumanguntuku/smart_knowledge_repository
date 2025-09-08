@@ -106,6 +106,15 @@ class SearchEngine:
                     doc_data = self.storage_manager.get_document_by_id(result['id'])
                     if doc_data:
                         result['content'] = doc_data.get('content', '')
+                        metadata = doc_data.get('metadata', {})
+                        # Parse JSON string if needed
+                        if isinstance(metadata, str):
+                            try:
+                                import json
+                                metadata = json.loads(metadata)
+                            except:
+                                metadata = {}
+                        result['metadata'] = metadata
             
             return results
             
@@ -128,6 +137,7 @@ class SearchEngine:
                     'title': result.get('title', ''),
                     'content': result.get('content', ''),
                     'url': result.get('url', ''),
+                    'metadata': result.get('metadata', {}),  # Include metadata
                     'fulltext_score': 0,
                     'semantic_score': 0,
                     'search_types': set()

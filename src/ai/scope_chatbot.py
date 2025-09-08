@@ -245,11 +245,11 @@ class ScopeAwareChatbot:
         
         # Initialize LLM
         self.llm_client = self._initialize_llm()
-        
+
     def _initialize_llm(self):
         """Initialize LLM client with OpenAI primary and Gemini fallback"""
         # Try OpenAI first
-        if config.use_openai and OPENAI_AVAILABLE and config.openai_api_key:
+        if config.use_openai and OPENAI_AVAILABLE and getattr(config, 'openai_api_key', None):
             try:
                 import openai
                 self.openai_client = openai.OpenAI(api_key=config.openai_api_key)
@@ -259,7 +259,7 @@ class ScopeAwareChatbot:
                 logger.warning(f"⚠️ OpenAI initialization failed: {e}")
                 
         # Fallback to Gemini
-        if config.use_gemini_fallback and GEMINI_AVAILABLE and config.gemini_api_key:
+        if config.use_gemini_fallback and GEMINI_AVAILABLE and getattr(config, 'gemini_api_key', None):
             try:
                 genai.configure(api_key=config.gemini_api_key)
                 self.gemini_model = genai.GenerativeModel(config.gemini_model)
@@ -269,13 +269,13 @@ class ScopeAwareChatbot:
                 logger.warning(f"⚠️ Gemini initialization failed: {e}")
                 
         # Local transformer fallback
-        elif TRANSFORMERS_AVAILABLE:
+        if TRANSFORMERS_AVAILABLE:
             try:
                 self.tokenizer = AutoTokenizer.from_pretrained(config.local_llm_model)
                 self.model = AutoModelForCausalLM.from_pretrained(config.local_llm_model)
                 return "local"
             except Exception as e:
-                print(f"Failed to load local model: {e}")
+                logger.warning(f"Failed to load local model: {e}")
                 return None
         else:
             return None
@@ -376,9 +376,9 @@ class ScopeAwareChatbot:
             # Check semantic similarity scores to determine scope
             max_score = max([doc.get('semantic_score', 0) for doc in relevant_docs], default=0)
             
-            if max_score > 0.7:  # High semantic similarity
+            if max_score > 0.3:  # Lowered from 0.7 - High semantic similarity
                 scope = QueryScope.IN_SCOPE
-            elif max_score > 0.4:  # Medium semantic similarity
+            elif max_score > 0.2:  # Lowered from 0.4 - Medium semantic similarity
                 scope = QueryScope.PARTIAL_SCOPE
             elif len(relevant_docs) > 0:  # Some results found
                 scope = QueryScope.PARTIAL_SCOPE
@@ -408,7 +408,7 @@ class ScopeAwareChatbot:
         search_strategy = self._determine_search_strategy(query_analysis['intent'])
         
         search_results = self.search_engine.search(
-            query=scope_result['optimized_query'],
+            query=query,  # Use original query instead of optimized query
             max_results=8,  # Get more results for better context
             search_type=search_strategy
         )
@@ -458,7 +458,8 @@ class ScopeAwareChatbot:
             'domain': result.get('domain', 'general'),
             'excerpt': result.get('best_chunk', result.get('content', ''))[:200] + '...',
             'score': score,
-            'doc_id': result.get('id', result.get('document_id', ''))
+            'doc_id': result.get('id', result.get('document_id', '')),
+            'metadata': result.get('metadata', {})  # Include metadata for images
         }
     
     def _generate_enhanced_response(self, query: str, search_results: List[Dict],
@@ -929,11 +930,11 @@ Please provide a comprehensive answer based on the context provided, including p
             query, limit=5
         )
         
-        if confidence > 0.7 and relevant_docs:
+        if confidence > 0.5 and relevant_docs:  # Lowered from 0.7
             scope = QueryScope.IN_SCOPE
-        elif confidence > 0.3 and relevant_docs:
+        elif confidence > 0.15 and relevant_docs:  # Lowered from 0.3
             scope = QueryScope.PARTIAL_SCOPE
-        elif confidence < 0.3:
+        elif confidence < 0.15:  # Lowered from 0.3
             scope = QueryScope.OUT_OF_SCOPE
         else:
             scope = QueryScope.CLARIFICATION_NEEDED
@@ -944,6 +945,14 @@ Please provide a comprehensive answer based on the context provided, including p
             'confidence': confidence,
             'relevant_docs_count': len(relevant_docs)
         }
+
+
+# Compatibility alias for older tests/scripts expecting the old class name
+try:
+    ScopeChatbot = ScopeAwareChatbot
+except NameError:
+    # If ScopeAwareChatbot isn't defined for some reason, skip aliasing
+    pass
     
     def _handle_in_scope_query(self, query: str, scope_result: Dict, 
                               user_context: Dict) -> Dict:

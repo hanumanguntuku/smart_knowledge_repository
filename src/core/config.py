@@ -1,5 +1,16 @@
 """
-Core configuration module for Smart Knowledge Repository
+Core configuration module for Smart Knowled        # OpenAI settings
+        self.openai_api_key = os.getenv("OPENAI_API_KEY", "")
+        self.openai_model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+        self.use_openai = os.getenv("USE_OPENAI", "false").lower() == "true"
+        self.use_openai_embeddings = os.getenv("USE_OPENAI_EMBEDDINGS", "false").lower() == "true"  # Default to false
+        
+        # Google Gemini settings for AI fallback
+        self.gemini_api_key = os.getenv("GEMINI_API_KEY", "")
+        self.gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+        self.use_gemini_fallback = os.getenv("USE_GEMINI_FALLBACK", "true").lower() == "true"
+        self.embedding_fallback = os.getenv("EMBEDDING_FALLBACK", "gemini")  # gemini, local
+        self.use_gemini_embeddings = os.getenv("USE_GEMINI_EMBEDDINGS", "true").lower() == "true"  # Primary embedding providerry
 """
 import os
 import json
@@ -56,6 +67,7 @@ class Settings:
         self.gemini_api_key = os.getenv("GEMINI_API_KEY", "")
         self.gemini_model = os.getenv("GEMINI_MODEL", "gemini-pro")
         self.use_gemini_fallback = os.getenv("USE_GEMINI_FALLBACK", "true").lower() == "true"
+        self.use_gemini_embeddings = os.getenv("USE_GEMINI_EMBEDDINGS", "true").lower() == "true"
         self.embedding_fallback = os.getenv("EMBEDDING_FALLBACK", "gemini")  # gemini, local
         
         # Model parameters
@@ -64,7 +76,7 @@ class Settings:
         
         # Search settings
         self.max_results = int(os.getenv("MAX_RESULTS", "20"))
-        self.similarity_threshold = float(os.getenv("SIMILARITY_THRESHOLD", "0.7"))
+        self.similarity_threshold = float(os.getenv("SIMILARITY_THRESHOLD", "0.25"))  # Lower threshold for better results
         self.search_timeout = int(os.getenv("SEARCH_TIMEOUT", "30"))
         
         # Crawling settings
